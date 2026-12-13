@@ -220,7 +220,10 @@ const productFilters = {
     .optional()
     .describe("ISO 3166-1 alpha-2 country code; only products sellable to this country (e.g. 'DE')."),
   attributes: z.string().optional().describe("Comma-separated attribute values to filter by."),
-  sort_by: z.enum(["price", "date", "sales"]).optional(),
+  sort_by: z
+    .enum(["price", "date", "sales"])
+    .optional()
+    .describe("'sales' is bestselling order. 'price' needs HERTWILL_API_KEY: without one the API ignores it."),
   sort_order: z.enum(["asc", "desc"]).optional().describe("Default 'desc'."),
   page,
   per_page: perPage,
