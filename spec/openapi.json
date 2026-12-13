@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Hertwill Public API",
-    "description": "Public API for Hertwill dropshipping platform. Discover products, manage your import list, and sync products to your store.\n\n## Authentication\n\n**Public endpoints** (product discovery) require no authentication.\n\n**Authenticated endpoints** (import list, sync) require a store-scoped API key:\n```\nAuthorization: Bearer hw_live_...\n```\n\nCreate API keys via the web dashboard or the `/v1/api-keys` endpoint (requires JWT login).\n\n## Rate Limits\n\n- Public endpoints: 60 requests/minute per IP\n- Authenticated endpoints: 300 requests/minute per API key\n\nRate limit information is included in responses via the `RateLimit` and `RateLimit-Policy` headers (draft-8 combined format).\n",
+    "description": "Public API for Hertwill dropshipping platform. Discover products, manage your import list, and sync products to your store.\n\n## Authentication\n\n**Public endpoints** (product discovery) require no authentication.\n\n**Authenticated endpoints** (import list, sync) require a store-scoped API key:\n```\nAuthorization: Bearer hw_live_...\n```\n\nCreate API keys via the web dashboard or the `/v1/api-keys` endpoint (requires JWT login).\n\n## Rate Limits\n\n- Without an API key: 60 requests/minute per IP\n- With an API key: 300 requests/minute per API key (categories: 60 requests/minute per IP)\n\nRate limit information is included in responses via the `RateLimit` and `RateLimit-Policy` headers (draft-8 combined format).\n",
     "version": "1.0.0",
     "contact": {
       "name": "Hertwill API Support",
@@ -57,6 +57,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "JWT token from login"
+      },
+      "ShopifySession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "A Shopify session token (HS256, the Hertwill app's secret), with the header `X-Hertwill-Store: <store_id>`.\nAccepted only on the read-only operations that list it. The store must have a Shopify integration for the\ntoken's shop; otherwise 401. When that connection is disabled the answer is 403 with code\n`CONNECTION_DISABLED`. The Hertwill Shopify app uses it for Sidekick.\n"
       }
     },
     "schemas": {
@@ -219,6 +225,13 @@
               "instock",
               "outofstock"
             ]
+          },
+          "store_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "This store's status for the product, as `status` in GET /v1/import-list (for example\n`approval-required`, `pending`, `approved`, `synced`, `sync-failed`). That list shows a `synced` product only\nwith `status=synced`. `null` when the store has not added the product. Only on the product detail, and only for\na caller who is logged in.\n"
           },
           "brand": {
             "anyOf": [
@@ -1051,6 +1064,26 @@
           "slug": {
             "type": "string"
           },
+          "requires_approval": {
+            "type": "boolean",
+            "description": "True when the brand decides on each store before the store may sell its products. Ask with POST /v1/brands/{id}/access."
+          },
+          "approval": {
+            "type": "boolean",
+            "deprecated": true,
+            "description": "Product detail only. The same value as `requires_approval`; use that."
+          },
+          "status": {
+            "type": "string",
+            "description": "Product detail only. The brand's status."
+          },
+          "shipping_origin_iso_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Product detail only. Country the brand ships from (ISO 3166-1 alpha-2)."
+          },
           "description": {
             "type": "string",
             "nullable": true
@@ -1569,6 +1602,7 @@
       "sort_by": {
         "name": "sort_by",
         "in": "query",
+        "description": "`sales` is the Bestselling order of hertwill.com. `price` needs an API key: without one the sort is ignored, because the order would give the prices back.",
         "schema": {
           "type": "string",
           "enum": [
@@ -1844,6 +1878,12 @@
         "tags": [
           "Products"
         ],
+        "security": [
+          {},
+          {
+            "ShopifySession": []
+          }
+        ],
         "summary": "Browse products",
         "description": "List products with faceted filtering, sorting, and pagination.\nNote: variations are not included in list responses. Use GET /v1/products/{id} to get full product details with variations.\n",
         "parameters": [
@@ -1870,7 +1910,7 @@
           {
             "name": "category",
             "in": "query",
-            "description": "Filter by category slug",
+            "description": "Filter by category: the slug from /v1/categories (for example `toys-and-accessories-for-kids`), the category name, or the `category.slug` of a product in this list (the slug form of the name, for example `kids-baby`). An unknown category answers 400, and the message lists the valid slugs.",
             "schema": {
               "type": "string"
             }
@@ -1934,6 +1974,15 @@
             "description": "Comma-separated attribute values to filter by",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "description": "Filter by collection slug, as on hertwill.com/collection/{slug}. `top-dropshipping-products` is Bestsellers, `products-that-dont-require-approval` holds the brands with no approval step. The `collections[].slug` of a product in this list (the slug form of the name) also filters. An unknown slug answers 400, and the message lists the valid slugs.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,100}$"
             }
           }
         ],
@@ -2026,6 +2075,16 @@
               }
             }
           },
+          "400": {
+            "description": "Unknown collection or category (`INVALID_REQUEST`). The message lists the valid slugs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid query parameters",
             "content": {
@@ -2044,14 +2103,20 @@
         "tags": [
           "Products"
         ],
+        "security": [
+          {},
+          {
+            "ShopifySession": []
+          }
+        ],
         "summary": "Search products",
-        "description": "Hybrid keyword and semantic search for intelligent product matching.\nSupports all the same filters as the browse endpoint.\nNote: variations are not included in search results. Use GET /v1/products/{id} to get full product details with variations.\n",
+        "description": "Hybrid keyword and semantic search for intelligent product matching.\nSupports all the same filters as the browse endpoint. Without `q` it returns what GET /v1/products returns.\nNote: variations are not included in search results. Use GET /v1/products/{id} to get full product details with variations.\nA search with `q` from the hosted MCP server or from Shopify Sidekick shows at most 4 products of one brand on a\npage, unless `brand` is set or `sort_by` sorts the results. A product over the maximum moves to a later page.\nThe maximum works on the whole pages that fit inside the first 100 results: 5 pages of 20, 6 pages of 15. With\nmore than 50 products on a page it changes nothing. A page takes more of one brand when the other brands cannot\nfill it.\n",
         "parameters": [
           {
             "name": "q",
             "in": "query",
-            "required": true,
-            "description": "Search query (e.g., \"organic cotton tshirt\", \"blue running shoes\")",
+            "required": false,
+            "description": "Search query (e.g., \"organic cotton tshirt\", \"blue running shoes\"). Without it the response is the same as GET /v1/products with the same filters.",
             "schema": {
               "type": "string",
               "minLength": 1
@@ -2079,6 +2144,7 @@
           {
             "name": "category",
             "in": "query",
+            "description": "Filter by category: the slug from /v1/categories (for example `toys-and-accessories-for-kids`), the category name, or the `category.slug` of a product in this list (the slug form of the name, for example `kids-baby`). An unknown category answers 400, and the message lists the valid slugs.",
             "schema": {
               "type": "string"
             }
@@ -2140,6 +2206,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "description": "Filter by collection slug, as on hertwill.com/collection/{slug}. `top-dropshipping-products` is Bestsellers, `products-that-dont-require-approval` holds the brands with no approval step. The `collections[].slug` of a product in this list (the slug form of the name) also filters. An unknown slug answers 400, and the message lists the valid slugs.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,100}$"
+            }
           }
         ],
         "responses": {
@@ -2166,6 +2241,10 @@
                           "type": "array",
                           "description": "Counts per value for brand, collection, category, shipping_regions, sellable_countries, attributes, attribute_values and stock_status, within the current filters."
                         },
+                        "word_matches": {
+                          "type": "integer",
+                          "description": "How many products match the words of `q` within the filters of the request. The other results are only near in meaning. Present when the server counted it: for a search from the hosted MCP server or Shopify Sidekick, and for 1 in 100 direct calls. Absent when the count failed."
+                        },
                         "pricing": {
                           "$ref": "#/components/schemas/PricingMeta"
                         },
@@ -2175,6 +2254,16 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown collection or category (`INVALID_REQUEST`). The message lists the valid slugs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2196,6 +2285,12 @@
       "get": {
         "tags": [
           "Products"
+        ],
+        "security": [
+          {},
+          {
+            "ShopifySession": []
+          }
         ],
         "summary": "Get product by ID",
         "description": "Retrieve a single product by its numeric ID. Falls back to slug lookup if not numeric.",
@@ -2298,6 +2393,12 @@
       "get": {
         "tags": [
           "Products"
+        ],
+        "security": [
+          {},
+          {
+            "ShopifySession": []
+          }
         ],
         "summary": "Get product by slug",
         "parameters": [
@@ -2535,9 +2636,9 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "Brand ID (numeric).",
+            "description": "Brand ID, or the brand slug (`brand.slug` on a product). Letters, digits and dashes.",
             "schema": {
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -2561,6 +2662,119 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Brand not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/brands/{id}/access": {
+      "post": {
+        "tags": [
+          "Brands"
+        ],
+        "operationId": "requestBrandAccess",
+        "summary": "Ask a brand for permission to sell its products",
+        "description": "The store of the API key asks the brand for permission, as the Apply button on hertwill.com does, and Hertwill emails the brand. A brand that needs no approval answers `approved` with `requires_approval: false` and no request is made. A second call makes no new request: it returns the existing one with its status. A `rejected` request is not sent again: the store owner reapplies by email to hello@hertwill.com.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Brand ID, or the brand slug (`brand.slug` on a product). Letters, digits and dashes.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "An empty JSON object. Every POST to /v1 needs `Content-Type: application/json`, also with no fields.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request of the store, and its status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "brand_id",
+                        "requires_approval",
+                        "status"
+                      ],
+                      "properties": {
+                        "brand_id": {
+                          "type": "string"
+                        },
+                        "requires_approval": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "approved",
+                            "rejected"
+                          ]
+                        }
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The brand ID is not a number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2649,6 +2863,9 @@
         "security": [
           {
             "ApiKeyAuth": []
+          },
+          {
+            "ShopifySession": []
           }
         ],
         "parameters": [
@@ -3174,6 +3391,106 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/StoreSyncHealth"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Store not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "tags": [
+          "Sync"
+        ],
+        "summary": "The store of the API key",
+        "description": "Returns the store of the authenticated API key: its platform, its plan, the product limit of the plan and the number of products in use. The limit and the count are the numbers that a sync checks. Use it before a sync, to see how many more products fit.\n",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "platform",
+                        "plan"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The connected store platform, for example `shopify`, `woocommerce` or `wix`. Null when no store is connected or the connection is disabled."
+                        },
+                        "plan": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "product_limit",
+                            "products_used"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "product_limit": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "description": "The most products the plan allows in the store. Null when the plan has no limit. 0 when the store has no capacity record, so no product can be added. A store with no active plan gets 404."
+                            },
+                            "products_used": {
+                              "type": "integer",
+                              "description": "Products that count against the limit - in the store, being added, or claimed."
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }
