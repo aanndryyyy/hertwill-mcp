@@ -276,6 +276,13 @@
               },
               "slug": {
                 "type": "string"
+              },
+              "shopify_taxonomy_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Shopify Standard Product Taxonomy 2026-08 id of the category (`gid://shopify/TaxonomyCategory/...`); null when unmapped."
               }
             }
           },
@@ -1025,6 +1032,13 @@
           "name": {
             "type": "string"
           },
+          "shopify_taxonomy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shopify Standard Product Taxonomy 2026-08 id of the category (`gid://shopify/TaxonomyCategory/...`); null when unmapped."
+          },
           "parent_id": {
             "type": "string",
             "nullable": true
@@ -1042,6 +1056,12 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "shopify_taxonomy_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "parent_id": {
                   "type": "string",
@@ -1910,7 +1930,7 @@
           {
             "name": "category",
             "in": "query",
-            "description": "Filter by category: the slug from /v1/categories (for example `toys-and-accessories-for-kids`), the category name, or the `category.slug` of a product in this list (the slug form of the name, for example `kids-baby`). An unknown category answers 400, and the message lists the valid slugs.",
+            "description": "Filter by category: the slug from /v1/categories (for example `toys-and-accessories-for-kids`), the category name, or the `category.slug` of a product in this list (the same slug). The slug form of the name (for example `kids-baby`) also works. An unknown category answers 400, and the message lists the valid slugs.",
             "schema": {
               "type": "string"
             }
@@ -1959,6 +1979,72 @@
             }
           },
           {
+            "name": "ships_from",
+            "in": "query",
+            "description": "Only products dispatched from this country (ISO 3166-1 alpha-2, `ships_from_country`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            }
+          },
+          {
+            "name": "origin_country",
+            "in": "query",
+            "description": "Only products made in this country (ISO 3166-1 alpha-2, `country_of_origin`). Products without a known origin are left out.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            }
+          },
+          {
+            "name": "has_gtin",
+            "in": "query",
+            "description": "`true`: the product (or one of its variations) has a GTIN. `false`: no GTIN is stored, which does not mean none exists.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "min_recommended_retail_price",
+            "in": "query",
+            "description": "Recommended retail price at least this. Products without one are left out.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "max_recommended_retail_price",
+            "in": "query",
+            "description": "Recommended retail price at most this. Products without one are left out.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "min_dispatch_days",
+            "in": "query",
+            "description": "Maximum dispatch days at least this. The value is the one `dispatch_days.max` shows: the product's own, else its brand's default as of the product's last index update, until the product is next reindexed.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "max_dispatch_days",
+            "in": "query",
+            "description": "Dispatched within this many days (`dispatch_days.max`, the product's own, else its brand's default as of the product's last index update). Products without a dispatch time are left out.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
             "name": "ships_to",
             "in": "query",
             "description": "Only products that can be sold to this country (ISO 3166-1 alpha-2, matched against `sellable_countries`).",
@@ -1979,7 +2065,7 @@
           {
             "name": "collection",
             "in": "query",
-            "description": "Filter by collection slug, as on hertwill.com/collection/{slug}. `top-dropshipping-products` is Bestsellers, `products-that-dont-require-approval` holds the brands with no approval step. The `collections[].slug` of a product in this list (the slug form of the name) also filters. An unknown slug answers 400, and the message lists the valid slugs.",
+            "description": "Filter by collection slug, as on hertwill.com/collection/{slug}. `top-dropshipping-products` is Bestsellers, `products-that-dont-require-approval` holds the brands with no approval step. The `collections[].slug` of a product in this list is the same slug. The slug form of the name (for example `bestsellers`) also filters. An unknown slug answers 400, and the message lists the valid slugs.",
             "schema": {
               "type": "string",
               "pattern": "^[a-z0-9-]{1,100}$"
@@ -2008,7 +2094,7 @@
                         },
                         "facets": {
                           "type": "array",
-                          "description": "Counts per value for brand, collection, category, shipping_regions, sellable_countries, attributes, attribute_values and stock_status, within the current filters."
+                          "description": "Counts per value for brand, collection, category, shipping_regions, sellable_countries, attributes, attribute_values, stock_status, ships_from_country, country_of_origin and has_gtin, within the current filters."
                         },
                         "pricing": {
                           "$ref": "#/components/schemas/PricingMeta"
@@ -2045,7 +2131,7 @@
                       "category": {
                         "id": 1,
                         "name": "Apparel",
-                        "slug": "apparel"
+                        "slug": "apparel-accessories"
                       },
                       "collections": [
                         {
@@ -2144,7 +2230,7 @@
           {
             "name": "category",
             "in": "query",
-            "description": "Filter by category: the slug from /v1/categories (for example `toys-and-accessories-for-kids`), the category name, or the `category.slug` of a product in this list (the slug form of the name, for example `kids-baby`). An unknown category answers 400, and the message lists the valid slugs.",
+            "description": "Filter by category: the slug from /v1/categories (for example `toys-and-accessories-for-kids`), the category name, or the `category.slug` of a product in this list (the same slug). The slug form of the name (for example `kids-baby`) also works. An unknown category answers 400, and the message lists the valid slugs.",
             "schema": {
               "type": "string"
             }
@@ -2190,6 +2276,72 @@
             }
           },
           {
+            "name": "ships_from",
+            "in": "query",
+            "description": "Only products dispatched from this country (ISO 3166-1 alpha-2, `ships_from_country`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            }
+          },
+          {
+            "name": "origin_country",
+            "in": "query",
+            "description": "Only products made in this country (ISO 3166-1 alpha-2, `country_of_origin`). Products without a known origin are left out.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            }
+          },
+          {
+            "name": "has_gtin",
+            "in": "query",
+            "description": "`true`: the product (or one of its variations) has a GTIN. `false`: no GTIN is stored, which does not mean none exists.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "min_recommended_retail_price",
+            "in": "query",
+            "description": "Recommended retail price at least this. Products without one are left out.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "max_recommended_retail_price",
+            "in": "query",
+            "description": "Recommended retail price at most this. Products without one are left out.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "min_dispatch_days",
+            "in": "query",
+            "description": "Maximum dispatch days at least this. The value is the one `dispatch_days.max` shows: the product's own, else its brand's default as of the product's last index update, until the product is next reindexed.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "max_dispatch_days",
+            "in": "query",
+            "description": "Dispatched within this many days (`dispatch_days.max`, the product's own, else its brand's default as of the product's last index update). Products without a dispatch time are left out.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
             "name": "ships_to",
             "in": "query",
             "description": "Only products that can be sold to this country (ISO 3166-1 alpha-2, matched against `sellable_countries`).",
@@ -2210,7 +2362,7 @@
           {
             "name": "collection",
             "in": "query",
-            "description": "Filter by collection slug, as on hertwill.com/collection/{slug}. `top-dropshipping-products` is Bestsellers, `products-that-dont-require-approval` holds the brands with no approval step. The `collections[].slug` of a product in this list (the slug form of the name) also filters. An unknown slug answers 400, and the message lists the valid slugs.",
+            "description": "Filter by collection slug, as on hertwill.com/collection/{slug}. `top-dropshipping-products` is Bestsellers, `products-that-dont-require-approval` holds the brands with no approval step. The `collections[].slug` of a product in this list is the same slug. The slug form of the name (for example `bestsellers`) also filters. An unknown slug answers 400, and the message lists the valid slugs.",
             "schema": {
               "type": "string",
               "pattern": "^[a-z0-9-]{1,100}$"
@@ -2239,7 +2391,7 @@
                         },
                         "facets": {
                           "type": "array",
-                          "description": "Counts per value for brand, collection, category, shipping_regions, sellable_countries, attributes, attribute_values and stock_status, within the current filters."
+                          "description": "Counts per value for brand, collection, category, shipping_regions, sellable_countries, attributes, attribute_values, stock_status, ships_from_country, country_of_origin and has_gtin, within the current filters."
                         },
                         "word_matches": {
                           "type": "integer",
@@ -2636,7 +2788,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "Brand ID, or the brand slug (`brand.slug` on a product). Letters, digits and dashes.",
+            "description": "Brand ID, brand slug (`brand.slug` on a product) or brand name. A name, or a slug made from it (`leg-and-go` for leg&go), finds the brand when one brand fits; else the 404 message names the brands that come close. A start of a name (4 letters or digits or more) also finds the one brand it fits. Digits only are an ID.",
             "schema": {
               "type": "string"
             }
@@ -2667,7 +2819,7 @@
             }
           },
           "404": {
-            "description": "Brand not found",
+            "description": "No brand fits the ID, slug or name. The message names the brands that come close.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2697,7 +2849,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "Brand ID, or the brand slug (`brand.slug` on a product). Letters, digits and dashes.",
+            "description": "Brand ID, brand slug (`brand.slug` on a product) or brand name. A name, or a slug made from it (`leg-and-go` for leg&go), finds the brand when one brand fits; else the 404 message names the brands that come close. Only a full name finds the brand here: this request emails the brand. Digits only are an ID.",
             "schema": {
               "type": "string"
             }
@@ -2760,7 +2912,7 @@
             }
           },
           "400": {
-            "description": "The brand ID is not a number",
+            "description": "The value has `/`, `\\`, `?`, `#` or `%`, is dots only, or is longer than 100 characters",
             "content": {
               "application/json": {
                 "schema": {
@@ -2780,7 +2932,7 @@
             }
           },
           "404": {
-            "description": "Brand not found",
+            "description": "No brand fits the ID, slug or name. The message names the brands that come close.",
             "content": {
               "application/json": {
                 "schema": {
